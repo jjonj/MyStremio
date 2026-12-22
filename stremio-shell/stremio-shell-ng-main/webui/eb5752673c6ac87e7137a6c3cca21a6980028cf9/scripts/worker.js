@@ -7,6 +7,16 @@
   var allowCinemeta = true;
   var transports = [];
   var synced = false;
+  var resolveSync;
+  var syncReady = new Promise(function (resolve) { resolveSync = resolve; });
+
+  function markSynced() {
+    synced = true;
+    if (resolveSync) {
+      resolveSync();
+      resolveSync = null;
+    }
+  }
 
   function normalizeBase(url) {
     var raw = String(url || "").trim();
@@ -56,7 +66,8 @@
   function shouldBlock(url) {
     if (!isMeta(url)) return false;
     if (isKitsu(url)) return false;
-    if (!synced) return isCinemeta(url);
+    // Never poison core's metadata cache with a synthetic 404 while waiting
+    // for the first preferences broadcast. An unanswered sync must fail open.
     if (!explicit) return false;
     if (isCinemeta(url)) {
       if (allowCinemeta) return false;
@@ -76,13 +87,24 @@
           : input && typeof input === "object" && "url" in input
             ? String(input.url)
             : String(input || "");
-      if (shouldBlock(url)) {
-        return Promise.resolve(new Response('{"error":"mystremio-meta-gated"}', {
-          status: 404,
-          headers: { "Content-Type": "application/json" }
-        }));
+      function proceed() {
+        if (shouldBlock(url)) {
+          return new Response('{"error":"mystremio-meta-gated"}', {
+            status: 404,
+            headers: { "Content-Type": "application/json" }
+          });
+        }
+        return originalFetch(input, init);
       }
-      return originalFetch(input, init);
+      // A worker can issue its first Cinemeta request before the window sends
+      // the selected metadata addons. Defer briefly instead of caching a 404.
+      if (isMeta(url) && !synced) {
+        return Promise.race([
+          syncReady,
+          new Promise(function (resolve) { setTimeout(resolve, 1500); })
+        ]).then(proceed);
+      }
+      return Promise.resolve(proceed());
     };
   }
 
@@ -101,7 +123,7 @@
         }
         allowCinemeta = data.allowCinemeta !== false;
         if (explicit && transports.length === 0) allowCinemeta = true;
-        synced = true;
+        markSynced();
       }
     };
     function requestSync() {
@@ -118,8 +140,8 @@
       }
       if (syncAttempts > 20) {
         clearInterval(syncTimer);
-        synced = true;
         explicit = false;
+        markSynced();
         return;
       }
       requestSync();
