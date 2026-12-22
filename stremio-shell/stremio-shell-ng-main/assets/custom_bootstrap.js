@@ -259,7 +259,7 @@
     return api
       .saveUserPreferences({
         enabledPlugins: getEnabledPlugins(),
-        currentTheme: LIQUID_GLASS_THEME,
+        currentTheme: '',
         autoskip: getAutoskipPreferences(),
         metadataAddon: getMetadataAddon(),
         disabledAddonUrls: getDisabledAddonUrls(),
@@ -285,7 +285,6 @@
     preview: 'stremio-custom-autoskip-preview',
   };
 
-  const LIQUID_GLASS_THEME = 'liquid-glass.theme.css';
   const HORIZONTAL_NAV_PLUGIN = 'interface/horizontal-navigation.plugin.js';
   const METADATA_ADDON_KEY = 'stremio-custom-metadata-addon';
   const DISABLED_ADDON_URLS_KEY = 'stremio-custom-disabled-addon-urls';
@@ -811,11 +810,12 @@
   }
 
   function getCurrentTheme() {
-    return localStorage.getItem('currentTheme') || '';
+    // No forced theme in our source build. Stremio Web owns its own styling.
+    return '';
   }
 
-  function setCurrentTheme(theme) {
-    localStorage.setItem('currentTheme', LIQUID_GLASS_THEME);
+  function setCurrentTheme(_theme) {
+    localStorage.setItem('currentTheme', '');
     persistUserPreferences();
   }
 
@@ -962,7 +962,7 @@
       } else if (!localPluginsValid) {
         localStorage.setItem('enabledPlugins', '[]');
       }
-      localStorage.setItem('currentTheme', LIQUID_GLASS_THEME);
+      localStorage.setItem('currentTheme', '');
       if (hasDiskState && diskMetadataAddon) {
         localStorage.setItem(METADATA_ADDON_KEY, diskMetadataAddon);
       }
@@ -1000,7 +1000,7 @@
       if (authProfile) lastPersistedAuthProfile = authProfile;
       await api.saveUserPreferences({
         enabledPlugins: getEnabledPlugins(),
-        currentTheme: LIQUID_GLASS_THEME,
+        currentTheme: '',
         autoskip: getAutoskipPreferences(),
         metadataAddon: getMetadataAddon(),
         disabledAddonUrls: getDisabledAddonUrls(),
@@ -1135,62 +1135,24 @@
 
   window.__stremioCustomPlayerTransparencyEnsure = ensurePlayerTransparencyFix;
 
-  async function syncLiquidGlassNavigation(themeFileName) {
-    window.__stremioCustomLiquidGlassNavStart?.();
-  }
-
-  async function applyTheme(themeFileName) {
-    const targetTheme = LIQUID_GLASS_THEME;
-    if (appliedThemeName === targetTheme && document.getElementById('stremio-custom-active-theme')) {
-      ensurePlayerGlassStyles();
-      ensurePlayerTransparencyFix();
-      return true;
-    }
-    const css = await invoke('read-theme', { fileName: targetTheme }, 4000).catch((error) => {
-      console.warn('[StremioCustom] Theme read failed:', error);
-      return null;
-    });
-    const existing = document.getElementById('stremio-custom-active-theme');
-    if (!css) {
-      if (existing) {
-        appliedThemeName = targetTheme;
-        ensurePlayerGlassStyles();
-        ensurePlayerTransparencyFix();
-        return true;
-      }
-      console.warn('[StremioCustom] Theme not found:', targetTheme);
-      return false;
-    }
-    const playerCss = window.__stremioCustomPlayerGlassCss || '';
-    const style = existing || document.createElement('style');
-    style.id = 'stremio-custom-active-theme';
-    style.textContent = css + (playerCss ? `\n/* Stremio Custom player */\n${playerCss}` : '');
-    if (!existing) (document.head || document.documentElement).appendChild(style);
-    appliedThemeName = targetTheme;
-    await syncLiquidGlassNavigation(targetTheme);
-    ensurePlayerGlassStyles();
+  // Use the unmodified Stremio Web stylesheet and navigation. The plugin and
+  // MPV bridge stays available for HomeRelease and native playback.
+  async function applyTheme(_requestedTheme) {
+    window.__stremioCustomLiquidGlassNavStop?.();
+    document.getElementById('stremio-custom-active-theme')?.remove();
+    document.getElementById('stremio-custom-player-glass')?.remove();
+    appliedThemeName = 'Default';
     ensurePlayerTransparencyFix();
     return true;
   }
 
   function ensurePlayerGlassStyles() {
     document.getElementById('stremio-custom-player-glass')?.remove();
-    if (typeof window.__stremioCustomPlayerGlassEnsure === 'function') {
-      window.__stremioCustomPlayerGlassEnsure();
-    }
     ensurePlayerTransparencyFix();
   }
 
   async function ensureThemeApplied() {
-    const current = LIQUID_GLASS_THEME;
-    const hasThemeStyle = document.getElementById('stremio-custom-active-theme');
-    if (hasThemeStyle && appliedThemeName === current) {
-      ensurePlayerGlassStyles();
-      return true;
-    }
-    const result = await applyTheme(current);
-    ensurePlayerGlassStyles();
-    return result;
+    return applyTheme('Default');
   }
 
   function toScriptId(fileRef) {

@@ -640,8 +640,9 @@ impl MainWindow {
         if let Some(hwnd) = self.window.handle.hwnd() {
             if self.splash_screen.visible() {
                 self.splash_screen.cover_client(hwnd);
-                return;
             }
+            // Keep WebView2 fitted even while the splash is up: Windows can
+            // restore/maximize the frame before the web controller is ready.
             self.webview.fit_to_window(Some(hwnd));
             // Style/size changes can reset the NC theme to legacy — re-assert modern dark.
             if let Ok(style) = self.saved_window_style.try_borrow() {
@@ -665,8 +666,13 @@ impl MainWindow {
     fn on_window_state_changed(&self) {
         self.save_window_settings();
         self.transmit_window_state_change();
-        // Bounds: OnResize. Do not force_fit here — maximize-after-FS would
-        // re-put WebView2 bounds over a punched video and flash a dark sheet.
+        // Maximizing/restoring can skip the normal resize callback (especially
+        // during startup). Correct stale WebView bounds for non-player UI.
+        if !self.webview.is_background_transparent() {
+            if let Some(hwnd) = self.window.handle.hwnd() {
+                self.webview.force_fit_to_window(Some(hwnd));
+            }
+        }
     }
     fn on_window_focus(&self) {
         self.transmit_window_state_change();
@@ -800,7 +806,9 @@ impl MainWindow {
     fn on_hide_splash_notice(&self) {
         self.splash_screen.hide();
         if let Some(hwnd) = self.window.handle.hwnd() {
-            self.webview.fit_to_window(Some(hwnd));
+            // A resize suppressed by the splash must never leave a smaller
+            // WebView covering only part of the native window.
+            self.webview.force_fit_to_window(Some(hwnd));
         }
         self.webview.set_visible(true);
         self.dismiss_startup_overlays_in_webview();

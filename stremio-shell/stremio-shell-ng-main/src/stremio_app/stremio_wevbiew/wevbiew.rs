@@ -446,42 +446,30 @@ impl PartialUi for WebView {
                             
                             "##, |_| Ok(())).ok();
 
+                            // Keep native playback, sync and addon-transport fixes.
+                            // Appearance/navigation remain the stock Stremio Web UI;
+                            // HomeRelease is loaded separately as an interface plugin.
                             for script in [
                                 include_str!("../../../assets/custom_startup_guard.js"),
                                 include_str!("../../../assets/custom_route_change.js"),
                                 include_str!("../../../assets/custom_quick_play.js"),
                                 include_str!("../../../assets/custom_bootstrap.js"),
-                                include_str!("../../../assets/custom_scroll_restore.js"),
-                                include_str!("../../../assets/custom_board_row_nav.js"),
-                                include_str!("../../../assets/custom_player_glass.js"),
-                                include_str!("../../../assets/custom_dead_player_nav.js"),
+                                // Native MPV renders beneath WebView2: this session manager
+                                // owns the alpha punch-through and must remain enabled.
                                 include_str!("../../../assets/custom_player_loading.js"),
-                                include_str!("../../../assets/custom_liquid_glass_nav.js"),
-                                include_str!("../../../assets/custom_hero_loading.js"),
+                                include_str!("../../../assets/custom_scroll_restore.js"),
+                                include_str!("../../../assets/custom_dead_player_nav.js"),
                                 include_str!("../../../assets/custom_deep_link.js"),
-                                include_str!("../../../assets/custom_continue_watching_posters.js"),
-                                include_str!("../../../assets/custom_continue_watching_play.js"),
                                 include_str!("../../../assets/custom_audio_sync.js"),
                                 include_str!("../../../assets/custom_subtitle_sync.js"),
-                                include_str!("../../../assets/custom_library_folders.js"),
-                                include_str!("../../../assets/custom_addon_manager.js"),
                                 include_str!("../../../assets/custom_addon_soft_disable.js"),
                                 include_str!("../../../assets/custom_metadata_meta_gate.js"),
-                                include_str!("../../../assets/custom_discord_presence.js"),
-                                include_str!("../../../assets/custom_settings_ui.js"),
-                                include_str!("../../../assets/custom_settings_quick_nav.js"),
-                                include_str!("../../../assets/custom_ui_scale.js"),
-                                include_str!("../../../assets/custom_api_key_settings.js"),
-                                include_str!("../../../assets/custom_api_keys_hub.js"),
                                 include_str!("../../../assets/custom_playback_bootstrap.js"),
                                 include_str!("../../../assets/custom_stream_cache.js"),
                                 include_str!("../../../assets/custom_playback_api.js"),
                                 include_str!("../../../assets/custom_seek_buffer.js"),
                                 include_str!("../../../assets/custom_volume_persist.js"),
-                                include_str!("../../../assets/custom_player_disable_hold_speed.js"),
                                 include_str!("../../../assets/custom_track_label_fix.js"),
-                                include_str!("../../../assets/custom_search_suggestions.js"),
-                                include_str!("../../../assets/custom_mark_watched.js"),
                             ] {
                                 if let Err(error) = wv.execute_script(script, |_| Ok(())) {
                                     eprintln!("[MyStremio] cannot inject module: {error}");
