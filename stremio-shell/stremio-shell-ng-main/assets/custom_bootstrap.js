@@ -638,7 +638,8 @@
   }
 
   function normalizeUiScalePercent(value) {
-    const options = [75, 100, 125, 150, 175, 200];
+    const options = [50, 60, 70, 75, 80, 90, 100, 110, 120, 125, 130, 140,
+      150, 160, 170, 175, 180, 190, 200, 225, 250, 275, 300, 350, 400];
     const num = Number(value);
     if (!Number.isFinite(num)) return 100;
     let closest = 100;

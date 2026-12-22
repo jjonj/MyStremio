@@ -454,6 +454,7 @@ impl PartialUi for WebView {
                                 include_str!("../../../assets/custom_route_change.js"),
                                 include_str!("../../../assets/custom_quick_play.js"),
                                 include_str!("../../../assets/custom_bootstrap.js"),
+                                include_str!("../../../assets/custom_ctrl_wheel_zoom.js"),
                                 // Native MPV renders beneath WebView2: this session manager
                                 // owns the alpha punch-through and must remain enabled.
                                 include_str!("../../../assets/custom_player_loading.js"),

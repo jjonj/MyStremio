@@ -5,7 +5,8 @@
 
   const STORAGE_KEY = 'stremio-custom-ui-scale-percent';
   const OPTION_ROW_ID = 'mystremio-ui-scale-row';
-  const SCALE_OPTIONS = [75, 100, 125, 150, 175, 200, 250, 300, 400];
+  const SCALE_OPTIONS = [50, 60, 70, 75, 80, 90, 100, 110, 120, 125, 130, 140,
+    150, 160, 170, 175, 180, 190, 200, 225, 250, 275, 300, 350, 400];
   const DEFAULT_PERCENT = 100;
   const MAX_INJECT_ATTEMPTS = 24;
 
@@ -38,7 +39,7 @@
   }
 
   /**
-   * Snaps a value to the nearest supported 25% UI scale step.
+   * Snaps a value to the nearest supported UI scale step.
    * @param {unknown} value Raw stored or user input.
    * @returns {number}
    */

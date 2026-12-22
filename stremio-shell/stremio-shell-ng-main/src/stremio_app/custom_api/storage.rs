@@ -949,9 +949,12 @@ fn write_json_object(path: &Path, value: &Value) {
     }
 }
 
-const ALLOWED_UI_SCALE_PERCENTS: [u32; 9] = [75, 100, 125, 150, 175, 200, 250, 300, 400];
+const ALLOWED_UI_SCALE_PERCENTS: [u32; 25] = [
+    50, 60, 70, 75, 80, 90, 100, 110, 120, 125, 130, 140, 150, 160, 170, 175, 180,
+    190, 200, 225, 250, 275, 300, 350, 400,
+];
 
-/// Snaps a UI scale percentage to the nearest supported 25% step.
+/// Snaps a UI scale percentage to a supported step (10% near 100%, retaining legacy values).
 pub fn normalize_ui_scale_percent(value: Option<&Value>) -> u32 {
     let raw = value
         .and_then(|v| {
