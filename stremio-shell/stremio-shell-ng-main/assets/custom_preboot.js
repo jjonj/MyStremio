@@ -1,6 +1,51 @@
 (function () {
   'use strict';
 
+  // The shell also injects preboot at document creation. Arm recovery from
+  // the local script tag so even an older installed shell gets this fix.
+  if (document.currentScript && window === window.top && document.getElementById('app')) {
+    const retryKey = 'mystremio-startup-retried';
+    const app = document.getElementById('app');
+    const hasContent = () => app.childElementCount > 0;
+    setTimeout(() => {
+      window.__stremioCustomRemoveBootSeal?.();
+      if (hasContent()) {
+        try { sessionStorage.removeItem(retryKey); } catch (_) {}
+        return;
+      }
+      window.__stremioCustomDismissStartupOverlays?.();
+      // Never reload automatically unless we can remember the attempt.
+      try {
+        if (!sessionStorage.getItem(retryKey)) {
+          sessionStorage.setItem(retryKey, '1');
+          location.reload();
+          return;
+        }
+      } catch (_) {}
+
+      const theme = document.createElement('link');
+      theme.rel = 'stylesheet';
+      theme.href = 'omni.css';
+      document.head.appendChild(theme);
+      const notice = document.createElement('div');
+      notice.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;z-index:2147483647;font:16px var(--o-font-sans);color:var(--o-text)';
+      notice.innerHTML = '<section class="o-card o-glow" style="padding:16px" role="alert">' +
+        '<strong>MyStremio could not load the home screen.</strong><br>' +
+        '<button class="o-btn o-btn-primary" style="margin-top:16px">Try again</button></section>';
+      notice.querySelector('button').onclick = () => location.reload();
+      document.body.appendChild(notice);
+      // A slow first render can still finish while the notice is visible.
+      const observer = new MutationObserver(() => {
+        if (!hasContent()) return;
+        observer.disconnect();
+        notice.remove();
+        theme.remove();
+        try { sessionStorage.removeItem(retryKey); } catch (_) {}
+      });
+      observer.observe(app, { childList: true });
+    }, 12000);
+  }
+
   /**
    * Runs before bundled main.js. Desktop shell serves the UI locally; the PWA
    * service worker only causes stale main.js after updates and provokes hero crashes.

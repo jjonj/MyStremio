@@ -29,6 +29,7 @@ def patch_index_html(index_html: Path, preboot_js: Path) -> None:
         index_html.write_text(html, encoding="utf-8")
         print(f"Inserted preboot script tag into {index_html}")
 
+    (index_html.parent / "omni.css").write_bytes(preboot_js.with_name("omni.css").read_bytes())
     target = index_html.parent / "mystremio-preboot.js"
     target.write_text(preboot_js.read_text(encoding="utf-8"), encoding="utf-8")
     print(f"Copied preboot script to {target}")
