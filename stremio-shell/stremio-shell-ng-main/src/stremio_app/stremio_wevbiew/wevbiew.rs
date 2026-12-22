@@ -452,6 +452,8 @@ impl PartialUi for WebView {
                             for script in [
                                 include_str!("../../../assets/custom_startup_guard.js"),
                                 include_str!("../../../assets/custom_route_change.js"),
+                                // Block stale Continue Watching playback until the next weekly episode airs.
+                                include_str!("../../../assets/custom_next_episode_wait.js"),
                                 include_str!("../../../assets/custom_quick_play.js"),
                                 include_str!("../../../assets/custom_bootstrap.js"),
                                 include_str!("../../../assets/custom_ctrl_wheel_zoom.js"),

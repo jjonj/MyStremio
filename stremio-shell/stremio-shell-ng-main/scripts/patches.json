@@ -140,7 +140,7 @@
       "args": ["${mainJs}"],
       "verify": {
         "file": "${mainJs}",
-        "mustContain": ["__mystremioQuickPlay", "Quick Play resolution", "Quick Play quality"]
+        "mustContain": ["__mystremioQuickPlay", "Autoplay Torrentio resolution"]
       }
     },
     {

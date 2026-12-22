@@ -217,6 +217,23 @@ fn spawn_server_thread(
             eprintln!("Stremio server dropped; starting a new one");
         }
 
+        // The official Stremio client uses %LOCALAPPDATA%/Stremio/stremio-cache.
+        // Sharing a torrent piece file with it causes Windows EPERM/exit(1)
+        // when one streaming engine already holds that file open. Give our
+        // independent streaming process its own persistent cache and settings.
+        let own_server_path = env::var_os("LOCALAPPDATA")
+            .map(path::PathBuf::from)
+            .unwrap_or_else(env::temp_dir)
+            .join("MyStremio")
+            .join("StreamingServer");
+        let own_server_path = match fs::create_dir_all(&own_server_path) {
+            Ok(()) => Some(own_server_path),
+            Err(err) => {
+                eprintln!("Cannot create private MyStremio cache directory: {err}");
+                None
+            }
+        };
+
         // shortcut: 3 bind attempts, raise if the runtime still dies before listen.
         let mut attempt = 0;
         loop {
@@ -242,6 +259,11 @@ fn spawn_server_thread(
                 .creation_flags(CREATE_NO_WINDOW)
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
+            if let Some(ref own_path) = own_server_path {
+                // server.js reads APP_PATH and persists cacheRoot in
+                // SETTINGS_PATH/server-settings.json on its first startup.
+                server_command.env("APP_PATH", own_path).env("SETTINGS_PATH", own_path);
+            }
             if local_webui_available {
                 server_command.env("WEBUI_LOCATION", local_webui_location);
             }

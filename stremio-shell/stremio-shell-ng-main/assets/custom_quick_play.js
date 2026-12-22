@@ -9,6 +9,13 @@
 
   const RES_KEY = 'stremio-custom-quick-play-resolution';
   const QUAL_KEY = 'stremio-custom-quick-play-quality';
+  const AUTO_RES_KEY = 'stremio-custom-autoplay-torrentio-resolution';
+  const AUTO_RESOLUTIONS = [
+    { id: '2160p', label: '4K (2160p)', height: 2160 },
+    { id: '1080p', label: '1080p', height: 1080 },
+    { id: '720p', label: '720p', height: 720 },
+    { id: '480p', label: '480p', height: 480 },
+  ];
 
   const RESOLUTIONS = [
     { id: '4320p', label: '8K (4320p)', height: 4320 },
@@ -108,6 +115,50 @@
 
   function readPrefs() {
     return { resolution: readIds('resolution'), quality: readIds('quality') };
+  }
+
+  function getAutoResolution() {
+    const value = storage()?.getItem(AUTO_RES_KEY);
+    return AUTO_RESOLUTIONS.some((resolution) => resolution.id === value) ? value : '1080p';
+  }
+
+  function setAutoResolution(value) {
+    if (!AUTO_RESOLUTIONS.some((resolution) => resolution.id === value)) return getAutoResolution();
+    storage()?.setItem(AUTO_RES_KEY, value);
+    return value;
+  }
+
+  // Respect the response order within each Torrentio manifest. Only step
+  // *down* in resolution; a 4K torrent is never an acceptable 1080p fallback.
+  function pickTorrentioStream(groups, preference = getAutoResolution()) {
+    const start = AUTO_RESOLUTIONS.findIndex((entry) => entry.id === preference);
+    const resolutionTiers = AUTO_RESOLUTIONS.slice(Math.max(0, start));
+    const candidates = [];
+    for (const group of groups || []) {
+      const manifest = group?.addon?.manifest;
+      if (!/torrentio/i.test(String(manifest?.name || '') + ' ' + String(manifest?.id || ''))) continue;
+      if (group?.content?.type !== 'Ready') continue;
+      for (const stream of group.content.content || []) {
+        if (!stream?.deepLinks?.player || stream.ytId || stream.externalUrl || stream.playerFrameUrl) continue;
+        const description = streamText(stream);
+        if (CAM_RE.test(description) || UNCACHED_RE.test(description)) continue;
+        const height = detectHeight(description);
+        if (height) candidates.push({ stream, addon: manifest?.name || 'Torrentio', height });
+      }
+    }
+    for (const tier of resolutionTiers) {
+      const found = candidates.find((entry) => entry.height === tier.height);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  function pendingTorrentioCount(groups) {
+    return (groups || []).filter((group) => {
+      const manifest = group?.addon?.manifest;
+      return /torrentio/i.test(String(manifest?.name || '') + ' ' + String(manifest?.id || ''))
+        && (!group.content || group.content.type === 'Loading');
+    }).length;
   }
 
   function normLang(code) {
@@ -530,9 +581,9 @@
       return null;
     };
 
-    const prefs = readPrefs();
-    const langs = await languageOrder();
-    const criteria = criteriaLabel(prefs, langs);
+    const preference = getAutoResolution();
+    const preferred = AUTO_RESOLUTIONS.find((entry) => entry.id === preference);
+    const criteria = 'Torrentio · ' + preferred.label;
     status({ criteria });
 
     let videoId = id;
@@ -548,7 +599,12 @@
         ? metaState.metaItem.content.content
         : null;
       const videos = ((meta && meta.videos) || [])
-        .filter((video) => !video.upcoming)
+        .filter((video) => {
+          // Cinemeta's upcoming flag may remain stale after the actual air
+          // date (e.g. S3E5 with playable streams but title still TBA).
+          const released = Date.parse(video.released || '');
+          return Number.isFinite(released) ? released <= Date.now() : !video.upcoming;
+        })
         .sort((a, b) => (a.season || 1000) - (b.season || 1000) || (a.episode || 0) - (b.episode || 0));
       const picked = pickEpisode(videos, await resumePromise);
       if (!picked) return { miss: true, label: 'No episode to play', criteria, reasons: [], hold: 4000 };
@@ -559,42 +615,33 @@
     const openedAt = Date.now();
     const state = await wait((current) => {
       if (!current || !current.selected || !current.selected.streamPath || current.selected.streamPath.id !== videoId) return false;
-      const total = (current.streams || []).length;
-      const left = pendingCount(current, type, id);
-      const list = collect(current);
-      const hit = isPerfect(pickStream(list.map((entry) => entry.stream), langs, prefs.resolution, prefs.quality), prefs);
-      if (hit || !left || Date.now() - openedAt >= 30000) {
-        status({ progress: (total - left) + '/' + total, criteria });
-        return true;
-      }
-      status({ progress: (total - left) + '/' + total, label: '', criteria });
-      return false;
-    }, 30000);
+      const torrentio = (current.streams || []).filter((group) => {
+        const manifest = group?.addon?.manifest;
+        return /torrentio/i.test(String(manifest?.name || '') + ' ' + String(manifest?.id || ''));
+      });
+      const pending = pendingTorrentioCount(torrentio);
+      status({ label: 'Finding Torrentio streams…', progress: torrentio.length - pending + '/' + torrentio.length, criteria });
+      // Wait for all installed Torrentio configurations to finish so "first"
+      // means first in the supplied list, not whichever network request wins.
+      return (torrentio.length > 0 && pending === 0) || Date.now() - openedAt >= 15000;
+    }, 15000);
     if (!state || cancelled()) return null;
 
-    const list = collect(state);
-    const picked = pickStream(list.map((entry) => entry.stream), langs, prefs.resolution, prefs.quality);
+    const picked = pickTorrentioStream(state.streams, preference);
     if (!picked) {
-      return { miss: true, label: list.length ? MISS : 'No playable stream found', criteria, reasons: [], hold: 4000 };
+      return { miss: true, label: 'No suitable Torrentio stream — showing all options', criteria, reasons: [], hold: 300 };
     }
-
-    const entry = list.find((item) => item.stream === picked.stream);
-    const reasons = explain(picked, langs, prefs);
-    const left = pendingCount(state, type, id);
-    if (left && !isPerfect(picked, prefs)) {
-      reasons.push(left + (left === 1 ? ' addon' : ' addons') + ' did not respond in time');
-    }
-    const link = picked.stream.deepLinks.player;
-    const stepped = picked.resTier || picked.qualTier;
+    const reasons = picked.height < preferred.height
+      ? ['No ' + preferred.label + ' available, using ' + heightLabel(picked.height)] : [];
     return {
-      hash: playerHash(link),
+      hash: playerHash(picked.stream.deepLinks.player),
       file: (picked.stream.behaviorHints && picked.stream.behaviorHints.filename)
         || String(picked.stream.description || picked.stream.title || picked.stream.name || '').split('\n')[0],
-      addon: entry && entry.addon,
+      addon: picked.addon,
       reasons,
       criteria,
-      label: stepped ? 'Playing the next better stream' : (entry && entry.addon ? 'Playing via ' + entry.addon : 'Starting playback'),
-      hold: reasons.length ? 4000 : 600,
+      label: 'Playing ' + heightLabel(picked.height) + ' via ' + picked.addon,
+      hold: 350,
       miss: false,
     };
   }
@@ -677,8 +724,26 @@
     window.location.hash = hash;
   }
 
+  function detailsHash(title) {
+    // Reuse the exact destination from a poster (including resume episode).
+    if (typeof title?.detailHash === 'string' && /^#\/(?:detail|metadetails)\/(?:movie|series)\//.test(title.detailHash)) {
+      return title.detailHash;
+    }
+    const type = title.type === 'series' ? 'series' : 'movie';
+    const id = encodeURIComponent(String(title.id));
+    const videoId = encodeURIComponent(String(title.videoId || title.id));
+    return '#/detail/' + type + '/' + id + '/' + videoId;
+  }
+
   async function play(title) {
     if (!title || !title.id) return;
+    // Badge lookups share Core's meta_details slot and would replace the title
+    // being resolved, so pause them until this attempt finishes.
+    const release = window.StremioCustomEpisodeWait?.hold?.();
+    try { await playTitle(title); } finally { release?.(); }
+  }
+
+  async function playTitle(title) {
     const token = ++playToken;
     const cancelled = () => token !== playToken;
     const ui = showLoader(title);
@@ -687,6 +752,32 @@
       ui.root.remove();
       unload();
     });
+    // Weekly series may point to an already watched episode while the next
+    // one is unreleased. Do not invoke streams or the old resume route then.
+    if (title.type === 'series' && window.StremioCustomEpisodeWait?.getStatus) {
+      paint(ui, 'Checking the next episode…');
+      const next = await window.StremioCustomEpisodeWait.getStatus(title).catch(() => null);
+      if (cancelled()) return;
+      if (next?.waiting) {
+        paint(ui, next.caughtUp ? 'All listed episodes watched — awaiting new episodes'
+          : next.pastDue ? 'Episode still TBA — listed date has passed (' +
+            window.StremioCustomEpisodeWait.waitText(next) + ')'
+          : next.awaitingSources ? 'Episode is out, but no streams were found yet'
+          : 'Next episode ' + window.StremioCustomEpisodeWait.waitText(next) + ' — not released yet');
+        setTimeout(() => {
+          if (cancelled()) return;
+          ui.root.remove();
+          window.location.hash = next.nextVideoId
+            ? '#/detail/series/' + encodeURIComponent(String(title.id)) + '/' +
+              encodeURIComponent(String(next.nextVideoId))
+            : detailsHash(title);
+        }, 700);
+        return;
+      }
+      // The previous episode may still be the stale Core resume ID after the
+      // release. Advance explicitly instead of playing that finished episode.
+      if (next?.nextVideoId) title = { ...title, videoId: next.nextVideoId };
+    }
     let result = null;
     try {
       result = await resolve(title, cancelled, (info) => { if (!cancelled()) paint(ui, info); });
@@ -694,14 +785,20 @@
       console.warn('[QuickPlay] failed', err);
     }
     if (cancelled()) return;
-    unload();
+    // Do not Unload meta_details here: Stremio retains the previous route in
+    // browser history, and returning to it otherwise renders "No meta was
+    // selected!" (sometimes a blank content pane). React owns its lifecycle.
     if (!result || result.miss || !result.hash) {
       paint(ui, {
-        label: (result && result.label) || MISS,
+        label: (result && result.label) || 'No suitable Torrentio stream — showing all options',
         criteria: result && result.criteria,
         reasons: (result && result.reasons) || [],
       });
-      setTimeout(() => { if (!cancelled()) ui.root.remove(); }, (result && result.hold) || 4000);
+      setTimeout(() => {
+        if (cancelled()) return;
+        ui.root.remove();
+        window.location.hash = detailsHash(title);
+      }, 350);
       return;
     }
     paint(ui, result);
@@ -712,11 +809,73 @@
     }, result.hold || 600);
   }
 
+  // Stremio's LibItem anchor has a meta-item-container class and a
+  // stremio:///detail/... href (not #/detail/). Accept both route formats,
+  // including the upstream metadetails alias, without rewriting native links.
+  function parseDetailTitle(href) {
+    const raw = String(href || '');
+    const route = raw.match(/^(?:stremio:\/\/\/|#\/|\/)(?:detail|metadetails)\/(movie|series)\/([^/?#]+)(?:\/([^?#]+))?/i);
+    if (!route) return null;
+    let id, videoId;
+    try {
+      id = decodeURIComponent(route[2]);
+      videoId = decodeURIComponent(route[3] || route[2]);
+    } catch (_) { return null; }
+    if (!/^tt\d{5,12}$/i.test(id)) return null;
+    return {
+      id, type: route[1].toLowerCase(), videoId,
+      detailHash: raw.startsWith('stremio:///') ? '#/' + raw.slice('stremio:///'.length)
+        : raw.startsWith('#/') ? raw : '#' + raw,
+    };
+  }
+
+  /**
+   * Primary-click a poster or its Play overlay on Board / Continue Watching to
+   * auto-select Torrentio. Shift+click still opens the native details/streams.
+   * Capture before React handles the link; no upstream DOM replacement needed.
+   */
+  function boardPosterFromClick(event) {
+    if (event.defaultPrevented || event.button !== 0
+        || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
+        || !(/^#\/(?:\?.*)?$/.test(location.hash || '#/')
+          || /^#\/continuewatching(?:\/|$|\?)/i.test(location.hash || ''))) return null;
+    const target = event.target;
+    if (!target || typeof target.closest !== 'function') return null;
+    if (target.closest('[title="Dismiss"],[class*="dismiss-icon"],'
+        + '[class*="menu-label"],[class*="context-menu"],button,[role="button"]')) return null;
+    const link = target.closest('a[class*="meta-item-container"]');
+    if (!link) return null;
+    const title = parseDetailTitle(link.getAttribute('href'));
+    if (!title) return null;
+    title.name = link.getAttribute('title') || link.textContent.trim();
+    return title;
+  }
+
+  if (typeof document !== 'undefined' && !window.__mystremioBoardPosterAutoplay) {
+    window.__mystremioBoardPosterAutoplay = true;
+    document.addEventListener('click', (event) => {
+      const title = boardPosterFromClick(event);
+      if (!title) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      // Rejection is handled in play(), which falls back to the original
+      // detail link when Torrentio offers no suitable stream.
+      play(title);
+    }, true);
+  }
+
   if (typeof window === 'undefined') selfCheck();
 
   return {
     RESOLUTIONS,
+    AUTO_RESOLUTIONS,
     QUALITIES,
+    getAutoResolution,
+    setAutoResolution,
+    pickTorrentioStream,
+    parseDetailTitle,
+    boardPosterFromClick,
+    detailsHash,
     readIds,
     writeIds,
     readPrefs,

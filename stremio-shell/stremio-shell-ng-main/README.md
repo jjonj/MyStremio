@@ -4,6 +4,10 @@ Windows shell for MyStremio. User-facing docs and the installer live in the repo
 
 One person, one window. Rust draws the page in WebView2 and plays video with MPV.
 
+Board and Continue Watching poster clicks go through `custom_quick_play.js`: a normal click selects the first available Torrentio 1080p stream (falling back only to lower resolutions); Shift+click opens the native details. `custom_next_episode_wait.js` provides upcoming/watched episode status but must not independently intercept playback clicks. Both scripts recognize the native `stremio:///detail/…` links, not just `#/detail/…`.
+
+The shell's bundled streaming server uses `%LOCALAPPDATA%\\MyStremio\\StreamingServer` for its own `APP_PATH`, `SETTINGS_PATH` and torrent cache, isolated from the official Stremio client to avoid collisions on its cached torrent files. Streaming port 11470 is still shared: do not run both desktop clients simultaneously.
+
 ## Where a change goes
 
 New UI behavior goes in a plugin (`assets-bundle/plugins`) or a script in `assets/custom_*.js`. Add a Python patch only when the minified Stremio page cannot be reached from those. Patch ids live in `scripts/patches.json`. Rebuild the page with `scripts/build-webui.ps1`.
