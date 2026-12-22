@@ -1,8 +1,9 @@
 use crate::stremio_app::custom_api;
 use crate::stremio_app::ipc;
 use crate::stremio_app::RPCResponse;
+use super::subtitle_encoding::SubtitleEncodingFixer;
 use flume::{Receiver, Sender};
-use libmpv2::{events::Event, events::EventContext, Format, Mpv, SetData};
+use libmpv2::{events::Event, events::EventContext, events::PropertyData, Format, Mpv, SetData};
 use native_windows_gui::{self as nwg, PartialUi};
 use std::{
     cell::RefCell,
@@ -335,7 +336,9 @@ fn create_event_thread(
             .disable_deprecated_events()
             .expect("failed to disable deprecated MPV events");
 
+        let mut subtitle_encoding = SubtitleEncodingFixer::default();
         for (name, format) in [
+            ("sub-text", Format::String),
             ("time-pos", Format::Double),
             ("duration", Format::Double),
             ("demuxer-cache-time", Format::Double),
@@ -367,6 +370,13 @@ fn create_event_thread(
 
             // even if you don't do anything with the events, it is still necessary to empty the event loop
             let player_response = match event {
+                Event::PropertyChange { name: "sub-text", change, .. } => {
+                    match change {
+                        PropertyData::Str(text) => subtitle_encoding.update(&mpv, text),
+                        _ => subtitle_encoding.clear(&mpv),
+                    }
+                    continue;
+                }
                 Event::PropertyChange { name, change, .. } => PlayerResponse(
                     "mpv-prop-change",
                     PlayerEvent::PropChange(PlayerProprChange::from_name_value(
@@ -374,10 +384,13 @@ fn create_event_thread(
                         change,
                     )),
                 ),
-                Event::EndFile(reason) => PlayerResponse(
-                    "mpv-event-ended",
-                    PlayerEvent::End(PlayerEnded::from_end_reason(reason)),
-                ),
+                Event::EndFile(reason) => {
+                    subtitle_encoding.clear(&mpv);
+                    PlayerResponse(
+                        "mpv-event-ended",
+                        PlayerEvent::End(PlayerEnded::from_end_reason(reason)),
+                    )
+                },
                 Event::Shutdown => {
                     break;
                 }
