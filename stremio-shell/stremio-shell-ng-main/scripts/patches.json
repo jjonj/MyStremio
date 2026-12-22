@@ -148,6 +148,15 @@
       }
     },
     {
+      "id": "download-to-pc",
+      "script": "patch-webui-download-to-pc.py",
+      "args": ["${mainJs}"],
+      "verify": {
+        "file": "${mainJs}",
+        "mustContain": ["MyStremioDownloads.queue", "MyStremioDownloads?.select", "mystremio-download-to-pc", "Download to PC (unavailable)", "Download to server"]
+      }
+    },
+    {
       "id": "service-worker-revision",
       "script": "patch-webui-sw-revision.py",
       "args": ["${webui}", "${mainJs}"]

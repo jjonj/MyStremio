@@ -1,0 +1,39 @@
+#ms-downloads {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(600px, 92vw);
+  max-height: 85vh;
+  box-sizing: border-box;
+  color: var(--o-text);
+  font: var(--o-text-base)/1.45 var(--o-font-sans);
+  border-radius: var(--o-radius-lg);
+  overflow: auto;
+}
+#ms-downloads[open] { display: flex; flex-direction: column; gap: 12px; }
+#ms-downloads::backdrop { background: color-mix(in srgb, var(--o-bg) 76%, transparent); }
+#ms-downloads :is(header,.row,.job) { display: flex; gap: 8px; align-items: center; }
+#ms-downloads header { justify-content: space-between; font-size: var(--o-text-xl); }
+#ms-downloads input, #ms-downloads .job > div { flex: 1; min-width: 0; }
+#ms-downloads .items { overflow-y: auto; min-height: 60px; overscroll-behavior: contain; }
+#ms-downloads .items:empty, #ms-downloads [role=status]:empty { display: none; }
+#ms-downloads .job, #ms-downloads .choice {
+  padding: 12px 8px;
+  overflow-wrap: anywhere;
+  border: none;
+  border-bottom: 1px solid var(--o-border);
+}
+#ms-downloads .choice {
+  display: block;
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: pre-wrap;
+  cursor: pointer;
+}
+#ms-downloads .choice:is(:hover,:focus-visible) { background: var(--o-surface2); }
+#ms-downloads button:focus-visible { outline: 2px solid var(--o-accent); outline-offset: -2px; }
+#ms-downloads progress { width: 100%; height: 6px; accent-color: var(--o-accent); }
+#ms-downloads .job .o-muted { font-size: var(--o-text-sm); margin-top: 4px; }

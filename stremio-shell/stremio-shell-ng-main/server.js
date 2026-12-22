@@ -46958,9 +46958,9 @@
                 location: location
             }), res.end();
         })), enginefs.router.use("/proxy", proxy.getRouter());
-        var app = enginefs.app(), server = (http = __webpack_require__(11), enginefs._server = http.createServer(app)), port = 11470;
-        server.listen(port), server.on("error", (function(err) {
-            port++ < 11474 ? (console.warn(err), server.listen(port)) : console.error(err);
+        var app = enginefs.app(), server = (http = __webpack_require__(11), enginefs._server = http.createServer(app)), port = Number(process.env.MY_STREMIO_DOWNLOAD_PORT) || 11470;
+        (process.env.MY_STREMIO_DOWNLOAD_PORT ? server.listen(port, "127.0.0.1") : server.listen(port)), server.on("error", (function(err) {
+            !process.env.MY_STREMIO_DOWNLOAD_PORT && port++ < 11474 ? (console.warn(err), server.listen(port)) : console.error(err);
         })), http.globalAgent.maxSockets = 40;
         const nzbHttp = __webpack_require__(1087);
         server.on("listening", (function() {

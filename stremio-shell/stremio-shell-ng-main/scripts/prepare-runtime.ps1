@@ -92,6 +92,8 @@ Copy-Item -Path $ServerJs -Destination (Join-Path $OutputDir "server.js") -Force
 $WebUiServerJs = Join-Path $ProjectRoot "webui-server.js"
 if (Test-Path $WebUiServerJs) {
     Copy-Item -Path $WebUiServerJs -Destination (Join-Path $OutputDir "webui-server.js") -Force
+    Copy-Item -Path (Join-Path $ProjectRoot "server-download.js") -Destination (Join-Path $OutputDir "server-download.js") -Force
+    Copy-Item -Path (Join-Path $ProjectRoot "download-cli.js") -Destination (Join-Path $OutputDir "download-cli.js") -Force
 }
 
 $WebUiDir = Join-Path $ProjectRoot "webui"
