@@ -68,7 +68,18 @@ foreach ($File in $RuntimeFiles) {
     if (-not (Test-Path $From)) {
         throw "Missing runtime file in source: $From"
     }
-    Copy-Item -Path $From -Destination (Join-Path $OutputDir $File) -Force
+    $To = Join-Path $OutputDir $File
+    # Do not overwrite identical runtime binaries; the running dev shell can
+    # legitimately hold them open while the web UI is rebuilt.
+    if (Test-Path $To) {
+        $SourceItem = Get-Item $From
+        $TargetItem = Get-Item $To
+        if ($SourceItem.Length -eq $TargetItem.Length -and
+            $SourceItem.LastWriteTimeUtc -eq $TargetItem.LastWriteTimeUtc) {
+            continue
+        }
+    }
+    Copy-Item -Path $From -Destination $To -Force
 }
 
 # Patched server.js from this repo (localhost baseUrl fix).
@@ -102,8 +113,18 @@ $LibMpvCandidates = @(
 $LibMpvCopied = $false
 foreach ($LibMpv in $LibMpvCandidates) {
     if (Test-Path $LibMpv) {
-        Copy-Item -Path $LibMpv -Destination (Join-Path $OutputDir "libmpv-2.dll") -Force
-        Write-Host "Copied libmpv-2.dll from $LibMpv"
+        $LibMpvTarget = Join-Path $OutputDir "libmpv-2.dll"
+        $NeedsCopy = $true
+        if (Test-Path $LibMpvTarget) {
+            $CandidateInfo = Get-Item $LibMpv
+            $ExistingInfo = Get-Item $LibMpvTarget
+            $NeedsCopy = $CandidateInfo.Length -ne $ExistingInfo.Length -or
+                $CandidateInfo.LastWriteTimeUtc -ne $ExistingInfo.LastWriteTimeUtc
+        }
+        if ($NeedsCopy) {
+            Copy-Item -Path $LibMpv -Destination $LibMpvTarget -Force
+            Write-Host "Copied libmpv-2.dll from $LibMpv"
+        }
         $LibMpvCopied = $true
         break
     }
@@ -114,7 +135,13 @@ if (-not $LibMpvCopied) {
 
 Write-Host "Runtime files prepared in $OutputDir"
 
-if (-not $env:MYSTREMIO_ASSET_SOURCE_ROOT) {
-    throw "MYSTREMIO_ASSET_SOURCE_ROOT is not set. Build now requires an explicit project asset source."
+# Prefer an explicit packaging source, but allow normal developer builds from this checkout.
+$AssetSourceRoot = $env:MYSTREMIO_ASSET_SOURCE_ROOT
+if (-not $AssetSourceRoot) {
+    $AssetSourceRoot = Join-Path $ProjectRoot "..\..\assets-bundle"
 }
-& (Join-Path $PSScriptRoot "sync-custom-assets.ps1") -ReleaseDir $OutputDir -SourceRoot $env:MYSTREMIO_ASSET_SOURCE_ROOT
+if (-not (Test-Path (Join-Path $AssetSourceRoot "plugins")) -or
+    -not (Test-Path (Join-Path $AssetSourceRoot "themes"))) {
+    throw "Missing MyStremio assets (plugins/themes) at $AssetSourceRoot"
+}
+& (Join-Path $PSScriptRoot "sync-custom-assets.ps1") -ReleaseDir $OutputDir -SourceRoot $AssetSourceRoot

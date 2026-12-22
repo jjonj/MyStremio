@@ -81,7 +81,15 @@ function Sync-ReleaseArtifacts {
 }
 
 if (-not $SkipBuild) {
-    & (Join-Path $ProjectRoot "build-custom.ps1") -Target $Target -SkipShortcut
+    # Only packaged installers may offer GitHub installer updates. Source builds
+    # (build-custom.ps1 / cargo build) leave this opt-in unset.
+    $PreviousUpdaterSetting = $env:MYSTREMIO_ENABLE_AUTOUPDATER
+    try {
+        $env:MYSTREMIO_ENABLE_AUTOUPDATER = '1'
+        & (Join-Path $ProjectRoot "build-custom.ps1") -Target $Target -SkipShortcut
+    } finally {
+        $env:MYSTREMIO_ENABLE_AUTOUPDATER = $PreviousUpdaterSetting
+    }
 }
 
 $ExePath = Join-Path $ReleaseDir $ExeName

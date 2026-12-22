@@ -7,7 +7,9 @@ pub const STA_ENDPOINT: &str = "https://staging.strem.io/";
 pub const WINDOW_MIN_WIDTH: i32 = 1000;
 pub const WINDOW_MIN_HEIGHT: i32 = 600;
 pub const UPDATE_INTERVAL: u64 = 12 * 60 * 60;
-pub const ENABLE_AUTOUPDATER: bool = true;
+// Checkout/source builds must never offer to replace themselves with an upstream
+// installer. Only the explicit release-packaging workflow opts into auto-updates.
+pub const ENABLE_AUTOUPDATER: bool = option_env!("MYSTREMIO_ENABLE_AUTOUPDATER").is_some();
 pub const GITHUB_REPO: &str = "xAlphiiJr/MyStremio";
 pub const GITHUB_USER_AGENT: &str = "MyStremio-Updater";
 pub const STREMIO_SERVER_DEV_MODE: &str = "STREMIO_SERVER_DEV_MODE";

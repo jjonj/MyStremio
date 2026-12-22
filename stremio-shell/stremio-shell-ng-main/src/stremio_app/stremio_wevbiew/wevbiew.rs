@@ -212,15 +212,23 @@ impl PartialUi for WebView {
         let deferred_visible = data.deferred_visible.clone();
         let endpoint = data.endpoint.clone();
         let dev_tools = data.dev_tools.clone();
-        let webview_flags = concat!(
+        let mut webview_flags = concat!(
             "--autoplay-policy=no-user-gesture-required ",
             "--enable-features=OverlayScrollbar ",
             "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"
-        );
+        ).to_string();
+        // Opt-in local Chromium DevTools protocol for debugging this shell.
+        if let Ok(port) = std::env::var("MYSTREMIO_DEVTOOLS_PORT") {
+            if let Ok(port) = port.parse::<u16>() {
+                if port > 1024 {
+                    webview_flags.push_str(&format!(" --remote-debugging-port={port}"));
+                }
+            }
+        }
         prepare_webview_user_data_before_environment();
         let user_data_folder = webview_user_data_dir();
         let result = webview2::EnvironmentBuilder::new()
-            .with_additional_browser_arguments(webview_flags)
+            .with_additional_browser_arguments(&webview_flags)
             .with_user_data_folder(&user_data_folder)
             .build(move |env| {
                 let env = env.expect("Cannot obtain webview environment");

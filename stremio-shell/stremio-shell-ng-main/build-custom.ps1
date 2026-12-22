@@ -14,8 +14,12 @@ if (-not $env:MYSTREMIO_ASSET_SOURCE_ROOT) {
 }
 
 function Get-VsInstallPath {
-    $VsWhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
-    if (-not (Test-Path $VsWhere)) {
+    # Visual Studio's installer may live on the system drive even when ProgramFiles(x86) is redirected.
+    $VsWhere = @(
+        (Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"),
+        (Join-Path $env:SystemDrive "Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe")
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $VsWhere) {
         throw "vswhere.exe not found. Install Visual Studio Build Tools with the C++ workload."
     }
     $VsPath = & $VsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
@@ -131,7 +135,7 @@ $TargetDir = Join-Path $ProjectRoot "target"
 
 $BuildCmd = @(
     "call `"$VcVars`"",
-    "set PATH=%USERPROFILE%\.cargo\bin;%PATH%",
+    "set `"PATH=%USERPROFILE%\.cargo\bin;%PATH%`"",
     "set `"CARGO_TARGET_DIR=$TargetDir`"",
     "cd /d `"$ProjectRoot`"",
     "cargo build --release --target $Target"
