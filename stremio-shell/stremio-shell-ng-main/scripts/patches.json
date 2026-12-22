@@ -121,11 +121,6 @@
       }
     },
     {
-      "id": "service-worker-revision",
-      "script": "patch-webui-sw-revision.py",
-      "args": ["${webui}", "${mainJs}"]
-    },
-    {
       "id": "preboot",
       "script": "patch-webui-preboot.py",
       "args": ["${webui}", "${preboot}"],
@@ -142,6 +137,20 @@
         "file": "${mainJs}",
         "mustContain": ["__mystremioQuickPlay", "Autoplay Torrentio resolution"]
       }
+    },
+    {
+      "id": "video-scale-menu",
+      "script": "patch-webui-video-scale-menu.py",
+      "args": ["${mainJs}"],
+      "verify": {
+        "file": "${mainJs}",
+        "mustContain": ["__mystremioVideoScaleMenu"]
+      }
+    },
+    {
+      "id": "service-worker-revision",
+      "script": "patch-webui-sw-revision.py",
+      "args": ["${webui}", "${mainJs}"]
     },
     {
       "id": "verify-main-js",
