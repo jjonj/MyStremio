@@ -8,8 +8,9 @@ from pathlib import Path
 
 # Stock MetaRow maps posters with key:t (index). Continue Watching reorders
 # reuse the first DOM node, so Outer Banks art sticks on a Naruto label.
-NEEDLE = '{key:t,className:S(O["meta-item"]'
-REPLACEMENT = '{key:e._id||e.id||t,className:S(O["meta-item"]'
+# The "{}," prefix keeps this off the empty filler slots, whose item is null.
+NEEDLE = '{},{key:t,className:S(O["meta-item"]'
+REPLACEMENT = '{},{key:e._id||e.id||t,className:S(O["meta-item"]'
 MARKER = "key:e._id||e.id||t"
 
 

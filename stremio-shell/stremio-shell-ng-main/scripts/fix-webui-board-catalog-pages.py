@@ -138,7 +138,12 @@ REVEAL_SLICE_MARKER = (
 )
 
 PLACEHOLDER_NEEDLE = "Array(Math.max(0,I.CATALOG_PREVIEW_SIZE-N.length))"
-PLACEHOLDER_REPLACEMENT = "Array(Math.max(0,N.length?0:8))"
+# Home rows scroll, so only empty ones get filler slots. Search rows stretch to fill the
+# width: pad them to 10 slots, or a search with few results shows giant posters.
+PLACEHOLDER_V1 = "Array(Math.max(0,N.length?0:8))"
+PLACEHOLDER_REPLACEMENT = (
+    "Array(Math.max(0,/search-row/.test(t)?10-N.length:N.length?0:8))"
+)
 
 # Board Ready MetaRow — stamp Core catalog index.
 BOARD_READY_NEEDLE = (
@@ -269,8 +274,9 @@ def patch_file(path: Path) -> int:
         print(f"ERROR: MetaRow slice needle not found in {path}", file=sys.stderr)
         missing += 1
 
-    if PLACEHOLDER_NEEDLE in text:
+    if PLACEHOLDER_NEEDLE in text or PLACEHOLDER_V1 in text:
         text = text.replace(PLACEHOLDER_NEEDLE, PLACEHOLDER_REPLACEMENT, 1)
+        text = text.replace(PLACEHOLDER_V1, PLACEHOLDER_REPLACEMENT, 1)
         changed += 1
         print(f"Patched MetaRow placeholders in {path}")
     elif PLACEHOLDER_REPLACEMENT in text:
